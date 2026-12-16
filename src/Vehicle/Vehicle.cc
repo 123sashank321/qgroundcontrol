@@ -2451,22 +2451,16 @@ void Vehicle::_handleNamedValueInt(const mavlink_message_t& message)
         return;
     }
 
-    // Sent by PX4-Striker's STRIKE_STATUS stream; ignore stragglers once the strike is over
-    if (!_inStrikeMode) {
-        return;
-    }
+    // STR_* values are stored unconditionally: the QML visibility check
+    // (_strikeRunVisible) already gates on inStrikeMode, and _clearStrikeGuidance()
+    // resets everything when the mode exits. Gating here on _inStrikeMode causes a
+    // race: the STRIKE_STATUS stream starts immediately (2 Hz), but _inStrikeMode is
+    // set by the heartbeat (1 Hz), so the first batch of coordinates can be discarded.
 
     const int32_t value = namedValue.value;
     if (name == QStringLiteral("STR_PHASE")) {
         if (value != _strikePhase) {
             _strikePhase = value;
-            emit strikeGuidanceChanged();
-        }
-        return;
-    } else if (name == QStringLiteral("STR_IP_RAD")) {
-        const double radius = value / 10.0; // arrives in decimeters
-        if (!qFuzzyCompare(radius, _strikeIpOrbitRadiusM)) {
-            _strikeIpOrbitRadiusM = radius;
             emit strikeGuidanceChanged();
         }
         return;
@@ -2478,6 +2472,10 @@ void Vehicle::_handleNamedValueInt(const mavlink_message_t& message)
         _strikeAhpLatE7 = value;
     } else if (name == QStringLiteral("STR_AH_LON")) {
         _strikeAhpLonE7 = value;
+    } else if (name == QStringLiteral("STR_TG_LAT")) {
+        _strikeTgLatE7 = value;
+    } else if (name == QStringLiteral("STR_TG_LON")) {
+        _strikeTgLonE7 = value;
     } else {
         return;
     }
@@ -2492,6 +2490,15 @@ void Vehicle::_handleNamedValueInt(const mavlink_message_t& message)
         _strikeAttackHeadingPoint = ahp;
         emit strikeGuidanceChanged();
     }
+
+    if (_strikeTgLatE7 != 0 && _strikeTgLonE7 != 0) {
+        const QGeoCoordinate tg(_strikeTgLatE7 * 1e-7, _strikeTgLonE7 * 1e-7);
+        if (tg != _strikeTarget) {
+            _strikeTarget = tg;
+            emit strikeTargetChanged(_strikeTarget);
+            emit strikeTargetDistanceChanged(strikeTargetDistance());
+        }
+    }
 }
 
 void Vehicle::_clearStrikeGuidance()
@@ -2499,8 +2506,7 @@ void Vehicle::_clearStrikeGuidance()
     _strikePhase = StrikePhaseNone;
     _strikeInitialPoint = QGeoCoordinate();
     _strikeAttackHeadingPoint = QGeoCoordinate();
-    _strikeIpLatE7 = _strikeIpLonE7 = _strikeAhpLatE7 = _strikeAhpLonE7 = 0;
-    _strikeIpOrbitRadiusM = 0;
+    _strikeIpLatE7 = _strikeIpLonE7 = _strikeAhpLatE7 = _strikeAhpLonE7 = _strikeTgLatE7 = _strikeTgLonE7 = 0;
     emit strikeGuidanceChanged();
 }
 

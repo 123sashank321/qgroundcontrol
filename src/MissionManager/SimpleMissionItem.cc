@@ -358,8 +358,31 @@ QString SimpleMissionItem::commandDescription(void) const
     }
 }
 
+void SimpleMissionItem::setRecoveryPointIndex(int recoveryPointIndex)
+{
+    if (recoveryPointIndex != _recoveryPointIndex) {
+        _recoveryPointIndex = recoveryPointIndex;
+        emit recoveryPointIndexChanged();
+        emit commandNameChanged();
+        emit abbreviationChanged();
+    }
+}
+
+void SimpleMissionItem::setStrikeValidation(double standoffRadiusM, const QString& warning)
+{
+    if (!qFuzzyCompare(standoffRadiusM, _strikeStandoffRadius) || warning != _strikeWarning) {
+        _strikeStandoffRadius = standoffRadiusM;
+        _strikeWarning = warning;
+        emit strikeValidationChanged();
+    }
+}
+
 QString SimpleMissionItem::commandName(void) const
 {
+    if (_recoveryPointIndex > 0) {
+        return tr("Recovery Point %1").arg(_recoveryPointIndex);
+    }
+
     const MissionCommandUIInfo* uiInfo = MissionCommandTree::instance()->getUIInfo(_controllerVehicle, _previousVTOLMode, (MAV_CMD)command());
     if (uiInfo) {
         return uiInfo->friendlyName();
@@ -373,6 +396,10 @@ QString SimpleMissionItem::abbreviation() const
 {
     if (homePosition())
         return tr("L");
+
+    // Starts with a letter, so the map shows it instead of the sequence number
+    if (_recoveryPointIndex > 0)
+        return tr("R%1").arg(_recoveryPointIndex);
 
     switch(command()) {
     case MAV_CMD_NAV_TAKEOFF:

@@ -31,6 +31,9 @@ public:
     Q_PROPERTY(Fact*            amslAltAboveTerrain     READ amslAltAboveTerrain                                CONSTANT)                           ///< Actual AMSL altitude for item if altitudeMode == AltitudeAboveTerrain
     Q_PROPERTY(int              command                 READ command                WRITE setCommand            NOTIFY commandChanged)
     Q_PROPERTY(bool             isStrikeItem            READ isStrikeItem                                       NOTIFY commandChanged)              ///< Target altitude is pinned to terrain, not editable
+    Q_PROPERTY(int              recoveryPointIndex      READ recoveryPointIndex                                 NOTIFY recoveryPointIndexChanged)   ///< 1-based recovery point number, 0 if not a recovery point
+    Q_PROPERTY(double           strikeStandoffRadius    READ strikeStandoffRadius                               NOTIFY strikeValidationChanged)     ///< Minimum IP+alignment standoff radius in meters (x_kinematic + STR_ALIGN_DIST)
+    Q_PROPERTY(QString          strikeWarning           READ strikeWarning                                      NOTIFY strikeValidationChanged)     ///< Pre-upload validation warning for Strike items
     Q_PROPERTY(bool             isLoiterItem            READ isLoiterItem                                       NOTIFY isLoiterItemChanged)
     Q_PROPERTY(bool             showLoiterRadius        READ showLoiterRadius                                   NOTIFY showLoiterRadiusChanged)
     Q_PROPERTY(double           loiterRadius            READ loiterRadius           WRITE setRadius             NOTIFY loiterRadiusChanged)
@@ -72,6 +75,14 @@ public:
     Fact*           amslAltAboveTerrain (void) { return &_amslAltAboveTerrainFact; }
     bool            isLoiterItem        (void) const;
     bool            isStrikeItem        (void) const { return command() == StrikeCommand; }
+    int             recoveryPointIndex  (void) const { return _recoveryPointIndex; }
+    double          strikeStandoffRadius(void) const { return _strikeStandoffRadius; }
+    QString         strikeWarning       (void) const { return _strikeWarning; }
+
+    /// Set by MissionController: waypoints after the last Strike item are recovery points
+    void setRecoveryPointIndex(int recoveryPointIndex);
+    /// Set by MissionController: standoff radius and pre-upload validation warning for Strike items
+    void setStrikeValidation(double standoffRadiusM, const QString& warning);
     bool            showLoiterRadius    (void) const;
     double          loiterRadius        (void) const;
 
@@ -146,6 +157,8 @@ signals:
     void speedSectionChanged        (QObject* cameraSection);
     void altitudeModeChanged        (void);
     void isLoiterItemChanged        (void);
+    void recoveryPointIndexChanged  (void);
+    void strikeValidationChanged    (void);
     void showLoiterRadiusChanged    (void);
     void loiterRadiusChanged        (double loiterRadius);
 
@@ -179,6 +192,9 @@ private:
     bool            _dirty =                    false;
     bool            _ignoreDirtyChangeSignals = false;
     QGeoCoordinate  _mapCenterHint;
+    int             _recoveryPointIndex = 0;
+    double          _strikeStandoffRadius = 0.0;
+    QString         _strikeWarning;
     SpeedSection*   _speedSection =             nullptr;
     CameraSection*  _cameraSection =             nullptr;
 

@@ -21,11 +21,13 @@
 #include "TakeoffMissionItem.h"
 #include "PlanViewSettings.h"
 #include "MissionCommandTree.h"
+#include "ParameterManager.h"
 #include "QGC.h"
 #include "QGCLoggingCategory.h"
 
 #include <QtCore/QJsonArray>
 #include <QtCore/QJsonDocument>
+#include <QtCore/QtMath>
 
 #define UPDATE_TIMEOUT 5000 ///< How often we check for bounding box changes
 
@@ -1757,6 +1759,8 @@ void MissionController::_recalcMissionFlightStatus()
         }
     }
 
+    _recalcStrikeValidation();
+
     _updateTimer.start(UPDATE_TIMEOUT);
 
     emit recalcTerrainProfile();
@@ -1780,6 +1784,173 @@ void MissionController::_recalcSequence(void)
         sequenceNumber = item->lastSequenceNumber() + 1;
     }
     _inRecalcSequence = false;
+
+    _recalcStrikeRecoveryPoints();
+}
+
+// Recovery points are the waypoints after the last Strike item, up to the start of a landing.
+// Mirrors PX4 FeasibilityChecker::checkStrikeRecoveryPoints so the labels match what PX4 enforces.
+void MissionController::_recalcStrikeRecoveryPoints(void)
+{
+    int lastStrikeIndex = -1;
+    for (int i=1; i<_visualItems->count(); i++) {
+        SimpleMissionItem* simpleItem = qobject_cast<SimpleMissionItem*>(_visualItems->get(i));
+        if (simpleItem && simpleItem->isStrikeItem()) {
+            lastStrikeIndex = i;
+        }
+    }
+
+    int recoveryCount = 0;
+    bool counting = false;
+    for (int i=1; i<_visualItems->count(); i++) {
+        VisualMissionItem* item = qobject_cast<VisualMissionItem*>(_visualItems->get(i));
+        if (!item) {
+            continue;
+        }
+        SimpleMissionItem* simpleItem = qobject_cast<SimpleMissionItem*>(item);
+
+        if (i == lastStrikeIndex) {
+            counting = true;
+        } else if (item->isLandCommand() || (simpleItem && simpleItem->command() == MAV_CMD_DO_LAND_START)) {
+            counting = false;
+        }
+
+        if (simpleItem) {
+            const bool isRecoveryPoint = counting && (i > lastStrikeIndex) && (simpleItem->command() == MAV_CMD_NAV_WAYPOINT);
+            simpleItem->setRecoveryPointIndex(isRecoveryPoint ? ++recoveryCount : 0);
+        }
+    }
+
+    const bool hasStrike = lastStrikeIndex != -1;
+    if (hasStrike != _hasStrikeItem || recoveryCount != _strikeRecoveryPointCount) {
+        _hasStrikeItem = hasStrike;
+        _strikeRecoveryPointCount = recoveryCount;
+        emit strikeRecoveryChanged();
+    }
+}
+
+// Mirrors PX4 FeasibilityChecker::checkStrikeApproachGeometry and checkStrikeVtolOrder
+// so PlanView surfaces standoff, IP altitude, and VTOL transition warnings before upload.
+void MissionController::_recalcStrikeValidation(void)
+{
+    static constexpr double kDefaultIpAltM = 100.0;
+    static constexpr double kDefaultDiveAngDeg = 20.0;
+    static constexpr double kDefaultAlignDistM = 80.0;
+    static constexpr double kIpAltToleranceM = 20.0;
+
+    auto readStrikeParam = [this](const char* name, double fallback) -> double {
+        if (!_controllerVehicle || _controllerVehicle->isOfflineEditingVehicle()) {
+            return fallback;
+        }
+        ParameterManager* paramMgr = _controllerVehicle->parameterManager();
+        if (!paramMgr || !paramMgr->parametersReady() || !paramMgr->parameterExists(-1, name)) {
+            return fallback;
+        }
+        Fact* fact = paramMgr->getParameter(-1, name);
+        return fact ? fact->rawValue().toDouble() : fallback;
+    };
+
+    const double ipAltM = readStrikeParam("STR_IP_ALT", kDefaultIpAltM);
+    const double diveAngDeg = readStrikeParam("STR_DIVE_ANG", kDefaultDiveAngDeg);
+    const double alignDistM = readStrikeParam("STR_ALIGN_DIST", kDefaultAlignDistM);
+
+    double standoffRadiusM = 0.0;
+    if (ipAltM > 0.0 && diveAngDeg > 0.0 && diveAngDeg < 90.0) {
+        const double xKinematicM = ipAltM / qTan(qDegreesToRadians(diveAngDeg));
+        standoffRadiusM = xKinematicM + alignDistM;
+    }
+
+    const bool isVtol = _controllerVehicle && _controllerVehicle->vtol();
+    bool vtolFwPhase = _controllerVehicle && !_controllerVehicle->isOfflineEditingVehicle()
+            && _controllerVehicle->flying() && _controllerVehicle->vtolInFwdFlight();
+
+    VisualMissionItem* prevPositionedItem = nullptr;
+
+    for (int i = 1; i < _visualItems->count(); i++) {
+        VisualMissionItem* item = qobject_cast<VisualMissionItem*>(_visualItems->get(i));
+        if (!item) {
+            continue;
+        }
+        SimpleMissionItem* simpleItem = qobject_cast<SimpleMissionItem*>(item);
+
+        if (isVtol && simpleItem) {
+            switch (simpleItem->mavCommand()) {
+            case MAV_CMD_NAV_VTOL_TAKEOFF:
+                vtolFwPhase = true;
+                break;
+            case MAV_CMD_DO_VTOL_TRANSITION:
+                vtolFwPhase = (qRound(simpleItem->missionItem().param1()) == MAV_VTOL_STATE_FW);
+                break;
+            case MAV_CMD_NAV_TAKEOFF:
+            case MAV_CMD_NAV_LAND:
+            case MAV_CMD_NAV_VTOL_LAND:
+                vtolFwPhase = false;
+                break;
+            default:
+                break;
+            }
+        }
+
+        if (simpleItem && simpleItem->isStrikeItem()) {
+            QStringList warnings;
+
+            if (isVtol && !vtolFwPhase) {
+                warnings << tr("Strike must come after VTOL Takeoff or Fixed-Wing transition.");
+            }
+
+            if (prevPositionedItem && prevPositionedItem->coordinate().isValid() && simpleItem->coordinate().isValid() && standoffRadiusM > 0.0) {
+                const double approachDistM = prevPositionedItem->coordinate().distanceTo(simpleItem->coordinate());
+                if (approachDistM < standoffRadiusM) {
+                    warnings << tr("Previous waypoint is %1 m from target (need at least %2 m standoff).")
+                                .arg(qRound(approachDistM))
+                                .arg(qRound(standoffRadiusM));
+                }
+            }
+
+            if (prevPositionedItem && ipAltM > 0.0) {
+                const double prevAltAmsl = prevPositionedItem->amslExitAlt();
+                double targetAltAmsl = simpleItem->amslAltAboveTerrain()->rawValue().toDouble();
+                if (!qIsFinite(targetAltAmsl)) {
+                    targetAltAmsl = simpleItem->terrainAltitude();
+                }
+                if (qIsFinite(prevAltAmsl) && qIsFinite(targetAltAmsl)) {
+                    const double requiredIpAltAmsl = targetAltAmsl + ipAltM;
+                    if (prevAltAmsl < requiredIpAltAmsl - kIpAltToleranceM) {
+                        const int shortfallM = qRound(requiredIpAltAmsl - prevAltAmsl);
+                        warnings << tr("Previous waypoint is %1 m below required IP altitude (target + %2 m).")
+                                    .arg(shortfallM)
+                                    .arg(qRound(ipAltM));
+                    }
+                }
+            }
+
+            simpleItem->setStrikeValidation(standoffRadiusM, warnings.join(QLatin1Char('\n')));
+        } else if (simpleItem) {
+            simpleItem->setStrikeValidation(0.0, QString());
+        }
+
+        if (item->specifiesCoordinate()) {
+            prevPositionedItem = item;
+        }
+    }
+}
+
+VisualMissionItem* MissionController::insertStrikeRecoveryPoint(QGeoCoordinate coordinate, bool makeCurrentItem)
+{
+    // Insert after the last recovery point, or right after the last Strike item if there are none yet
+    int insertIndex = -1;
+    for (int i=1; i<_visualItems->count(); i++) {
+        SimpleMissionItem* simpleItem = qobject_cast<SimpleMissionItem*>(_visualItems->get(i));
+        if (simpleItem && (simpleItem->isStrikeItem() || simpleItem->recoveryPointIndex() > 0)) {
+            insertIndex = i + 1;
+        }
+    }
+    if (insertIndex == -1) {
+        qWarning() << "insertStrikeRecoveryPoint: plan has no Strike item";
+        return nullptr;
+    }
+
+    return _insertSimpleMissionItemWorker(coordinate, MAV_CMD_NAV_WAYPOINT, insertIndex, makeCurrentItem);
 }
 
 // This will update the child item hierarchy
@@ -1957,6 +2128,7 @@ void MissionController::_deinitVisualItem(VisualMissionItem* visualItem)
 
 void MissionController::_itemCommandChanged(void)
 {
+    _recalcStrikeRecoveryPoints();
     _recalcChildItems();
     emit _recalcFlightPathSegmentsSignal();
 }

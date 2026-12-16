@@ -103,6 +103,9 @@ public:
     Q_PROPERTY(bool                 isInsertTakeoffValid            MEMBER _isInsertTakeoffValid        NOTIFY isInsertTakeoffValidChanged)
     Q_PROPERTY(bool                 isInsertLandValid               MEMBER _isInsertLandValid           NOTIFY isInsertLandValidChanged)
     Q_PROPERTY(bool                 hasLandItem                     MEMBER _hasLandItem                 NOTIFY hasLandItemChanged)
+    Q_PROPERTY(bool                 hasStrikeItem                   MEMBER _hasStrikeItem               NOTIFY strikeRecoveryChanged)
+    Q_PROPERTY(int                  strikeRecoveryPointCount        MEMBER _strikeRecoveryPointCount    NOTIFY strikeRecoveryChanged)   ///< Waypoints after the last Strike item
+    Q_PROPERTY(int                  maxStrikeRecoveryPoints         MEMBER _maxStrikeRecoveryPoints     CONSTANT)                       ///< PX4 FeasibilityChecker MAX_STRIKE_RECOVERY_POINTS
     Q_PROPERTY(bool                 multipleLandPatternsAllowed     READ multipleLandPatternsAllowed    NOTIFY multipleLandPatternsAllowedChanged)
     Q_PROPERTY(bool                 isROIActive                     MEMBER _isROIActive                 NOTIFY isROIActiveChanged)
     Q_PROPERTY(bool                 isROIBeginCurrentItem           MEMBER _isROIBeginCurrentItem       NOTIFY isROIBeginCurrentItemChanged)
@@ -149,6 +152,13 @@ public:
     ///     @param makeCurrentItem: true: Make this item the current item
     /// @return Newly created item
     Q_INVOKABLE VisualMissionItem*  insertStrikeItem(QGeoCoordinate coordinate, int visualItemIndex, bool makeCurrentItem = false);
+
+    /// Add a recovery point: a waypoint inserted after the last Strike item / recovery point, before any landing.
+    /// After a strike ends PX4 resumes the mission there, so recovery points lead back to the landing.
+    ///     @param coordinate: Coordinate for item
+    ///     @param makeCurrentItem: true: Make this item the current item
+    /// @return Newly created item, nullptr if the plan has no Strike item
+    Q_INVOKABLE VisualMissionItem*  insertStrikeRecoveryPoint(QGeoCoordinate coordinate, bool makeCurrentItem = false);
 
     /// Add a new Cancel ROI mission item to the list
     ///     @param visualItemIndex: index to insert at, -1 for end of list
@@ -298,6 +308,7 @@ signals:
     void isInsertTakeoffValidChanged        (void);
     void isInsertLandValidChanged           (void);
     void hasLandItemChanged                 (void);
+    void strikeRecoveryChanged              (void);
     void multipleLandPatternsAllowedChanged (void);
     void isROIActiveChanged                 (void);
     void isROIBeginCurrentItemChanged       (void);
@@ -332,6 +343,8 @@ private:
     void                    _init                               (void);
     void                    _recalcSequence                     (void);
     void                    _recalcChildItems                   (void);
+    void                    _recalcStrikeRecoveryPoints         (void);
+    void                    _recalcStrikeValidation             (void);
     void                    _recalcAllWithCoordinate            (const QGeoCoordinate& coordinate);
     void                    _recalcROISpecialVisuals            (void);
     void                    _initAllVisualItems                 (void);
@@ -402,6 +415,9 @@ private:
     bool                        _isInsertTakeoffValid =         true;
     bool                        _isInsertLandValid =            false;
     bool                        _hasLandItem =                  false;
+    bool                        _hasStrikeItem =                false;
+    int                         _strikeRecoveryPointCount =     0;
+    const int                   _maxStrikeRecoveryPoints =      3;
     bool                        _isROIActive =                  false;
     bool                        _flyThroughCommandsAllowed =    false;
     bool                        _isROIBeginCurrentItem =        false;

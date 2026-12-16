@@ -242,7 +242,6 @@ public:
     Q_PROPERTY(QString          strikePhaseText         READ strikePhaseText                                NOTIFY strikeGuidanceChanged)       ///< Display name of strikePhase, empty if unknown
     Q_PROPERTY(QGeoCoordinate   strikeInitialPoint      READ strikeInitialPoint                             NOTIFY strikeGuidanceChanged)       ///< Initial Point (IP) of the attack run
     Q_PROPERTY(QGeoCoordinate   strikeAttackHeadingPoint READ strikeAttackHeadingPoint                      NOTIFY strikeGuidanceChanged)       ///< Attack Heading Point (AHP), end of the IP->AHP alignment leg
-    Q_PROPERTY(double           strikeIpOrbitRadius     READ strikeIpOrbitRadius                            NOTIFY strikeGuidanceChanged)       ///< IP holding-orbit radius in meters, 0 if unknown
 
     Q_PROPERTY(ParameterManager*        parameterManager    READ parameterManager   CONSTANT)
     Q_PROPERTY(VehicleLinkManager*      vehicleLinkManager  READ vehicleLinkManager CONSTANT)
@@ -551,7 +550,6 @@ public:
     QString         strikePhaseText             () const;
     QGeoCoordinate  strikeInitialPoint          () const { return _strikeInitialPoint; }
     QGeoCoordinate  strikeAttackHeadingPoint    () const { return _strikeAttackHeadingPoint; }
-    double          strikeIpOrbitRadius         () const { return _strikeIpOrbitRadiusM; }
     QGeoCoordinate  strikeTarget                () const { return _strikeTarget; }
     double          strikeTargetDistance        () const;
     bool            guidedMode                  () const;
@@ -1054,11 +1052,12 @@ void _activeVehicleChanged          (Vehicle* newActiveVehicle);
     int                         _strikePhase = StrikePhaseNone;
     QGeoCoordinate              _strikeInitialPoint;
     QGeoCoordinate              _strikeAttackHeadingPoint;
-    int32_t                     _strikeIpLatE7 = 0;             ///< STR_IP_LAT/LON/AH_LAT/LON arrive as separate messages
+    int32_t                     _strikeIpLatE7 = 0;             ///< STR_IP_LAT/LON/AH_LAT/LON/TG_LAT/LON arrive as separate messages
     int32_t                     _strikeIpLonE7 = 0;
     int32_t                     _strikeAhpLatE7 = 0;
     int32_t                     _strikeAhpLonE7 = 0;
-    double                      _strikeIpOrbitRadiusM = 0;      ///< STR_IP_RAD, arrives in decimeters
+    int32_t                     _strikeTgLatE7 = 0;
+    int32_t                     _strikeTgLonE7 = 0;
     QGeoCoordinate              _strikeTerrainCoordinate;   ///< Map click awaiting its terrain altitude
 
     qreal           _initialGCSPressure = 0.;

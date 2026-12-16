@@ -189,6 +189,24 @@ Rectangle {
                               ? qsTr("Target altitude: ground level (waiting for terrain data)")
                               : qsTr("Target altitude: ground level, %1 %2 AMSL").arg(missionItem.amslAltAboveTerrain.valueString).arg(missionItem.amslAltAboveTerrain.units)
                     }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        visible: missionItem.isStrikeItem && missionItem.strikeWarning !== ""
+                        color: qgcPal.colorRed
+                        radius: _radius
+                        implicitHeight: strikeWarningLabel.implicitHeight + _margin
+
+                        QGCLabel {
+                            id: strikeWarningLabel
+                            anchors.fill: parent
+                            anchors.margins: _margin / 2
+                            color: "white"
+                            wrapMode: Text.WordWrap
+                            font.pointSize: ScreenTools.smallFontPointSize
+                            text: missionItem.strikeWarning
+                        }
+                    }
                 }
 
                 ColumnLayout {

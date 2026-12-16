@@ -147,7 +147,7 @@ Item {
     property bool showSetHome:              _guidedActionsEnabled
     property bool showSetEstimatorOrigin:   _activeVehicle && !(_activeVehicle.sensorsPresentBits & Vehicle.SysStatusSensorGPS)
     property bool showChangeHeading:        _guidedActionsEnabled && _vehicleFlying
-    property bool showStrike:               _guidedActionsEnabled && _vehicleFlying && _activeVehicle.guidedModeSupported
+    property bool showStrike:               _guidedActionsEnabled && _vehicleFlying && _activeVehicle.guidedModeSupported && _vehicleInFwdFlight
     property bool showAbortStrike:          _guidedActionsEnabled && _activeVehicle && _activeVehicle.inStrikeMode
 
     property string changeSpeedTitle:   _vehicleInFwdFlight ? changeAirspeedTitle : changeCruiseSpeedTitle

@@ -509,6 +509,15 @@ Item {
                         }
                     },
                     ToolStripAction {
+                        text: qsTr("Recovery")
+                        iconSource: "/res/waypoint.svg"
+                        enabled: _missionController.strikeRecoveryPointCount < _missionController.maxStrikeRecoveryPoints
+                        visible: toolStrip._isMissionLayer && _missionController.hasStrikeItem
+                        onTriggered: {
+                            _missionController.insertStrikeRecoveryPoint(mapCenter(), true /* makeCurrentItem */)
+                        }
+                    },
+                    ToolStripAction {
                         text: qsTr("Stats")
                         iconSource: "/res/chevron-double-right.svg"
                         visible: missionStatus.hidden && QGroundControl.corePlugin.options.showMissionStatus

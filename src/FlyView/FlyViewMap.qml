@@ -495,8 +495,9 @@ FlightMap {
 
     // Strike visuals: target, Initial Point (IP), Attack Heading Point (AHP) and the IP -> AHP -> target run.
     // Shown only while the vehicle reports strike mode; IP/AHP/phase come from PX4's STRIKE_STATUS stream.
+    // IP -> AHP run visibility is decoupled from strikeTarget so Mission and ROS 2 strikes still render.
     property bool   _strikeVisible:     _activeVehicle && _activeVehicle.inStrikeMode && _activeVehicle.strikeTarget.isValid
-    property bool   _strikeRunVisible:  _strikeVisible && _activeVehicle.strikeInitialPoint.isValid && _activeVehicle.strikeAttackHeadingPoint.isValid
+    property bool   _strikeRunVisible:  _activeVehicle && _activeVehicle.inStrikeMode && _activeVehicle.strikeInitialPoint.isValid && _activeVehicle.strikeAttackHeadingPoint.isValid
     property string _strikeDistanceText: _strikeVisible
                                          ? QGroundControl.unitsConversion.metersToAppSettingsHorizontalDistanceUnits(_activeVehicle.strikeTargetDistance).toFixed(0) + " " + QGroundControl.unitsConversion.appSettingsHorizontalDistanceUnitsString
                                          : ""
@@ -506,18 +507,11 @@ FlightMap {
         line.color: "#FF4444"
         z:          QGroundControl.zOrderTrajectoryLines
         visible:    _strikeRunVisible
-        path:       _strikeRunVisible ? [ _activeVehicle.strikeInitialPoint, _activeVehicle.strikeAttackHeadingPoint, _activeVehicle.strikeTarget ] : []
-    }
-
-    // IP holding orbit, flown while the vehicle bleeds down to IP altitude before ALIGNMENT
-    MapCircle {
-        z:              QGroundControl.zOrderTrajectoryLines
-        center:         _strikeVisible ? _activeVehicle.strikeInitialPoint : QtPositioning.coordinate()
-        radius:         _activeVehicle ? _activeVehicle.strikeIpOrbitRadius : 0
-        border.width:   2
-        border.color:   "#FF4444"
-        color:          "transparent"
-        visible:        _strikeVisible && _activeVehicle.strikeInitialPoint.isValid && _activeVehicle.strikeIpOrbitRadius > 0
+        path:       _strikeRunVisible
+                    ? (_strikeVisible
+                       ? [ _activeVehicle.strikeInitialPoint, _activeVehicle.strikeAttackHeadingPoint, _activeVehicle.strikeTarget ]
+                       : [ _activeVehicle.strikeInitialPoint, _activeVehicle.strikeAttackHeadingPoint ])
+                    : []
     }
 
     Repeater {

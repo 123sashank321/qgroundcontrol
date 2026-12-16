@@ -25,6 +25,7 @@ Item {
         if (_itemVisualShowing) {
             itemVisualLoader.active = false
             loiterVisualLoader.active = false
+            strikeStandoffVisualLoader.active = false
             _itemVisualShowing = false
         }
     }
@@ -33,6 +34,7 @@ Item {
         if (!_itemVisualShowing) {
             itemVisualLoader.active = true
             loiterVisualLoader.active = true
+            strikeStandoffVisualLoader.active = true
             _itemVisualShowing = true
         }
     }
@@ -134,6 +136,22 @@ Item {
         }
     }
 
+    Loader {
+        id: strikeStandoffVisualLoader
+
+        asynchronous: true
+        active: false
+
+        sourceComponent: strikeStandoffComponent
+
+        onLoaded: {
+            if (item) {
+                item.parent = map
+                map.addMapItem(item)
+            }
+        }
+    }
+
     // Control which is used to drag items
     Component {
         id: dragAreaComponent
@@ -219,6 +237,20 @@ Item {
                 handleLoiterRadiusChange()
                 handleCoordinateChange()
             }
+        }
+    }
+
+    Component {
+        id: strikeStandoffComponent
+
+        MapCircle {
+            center:         _missionItem.coordinate
+            radius:         _missionItem.isSimpleItem ? _missionItem.strikeStandoffRadius : 0
+            border.width:   2
+            border.color:   _missionItem.isSimpleItem && _missionItem.strikeWarning !== "" ? "red" : "#FF4444"
+            color:          _missionItem.isSimpleItem && _missionItem.strikeWarning !== "" ? Qt.rgba(1, 0, 0, 0.12) : Qt.rgba(1, 0.27, 0.27, 0.06)
+            visible:        _missionItem.isSimpleItem && _missionItem.isStrikeItem && _missionItem.strikeStandoffRadius > 0 && _missionItem.coordinate.isValid
+            z:              QGroundControl.zOrderTrajectoryLines
         }
     }
 }
